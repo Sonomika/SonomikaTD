@@ -44,7 +44,7 @@ def main(target=TARGET):
     assert len(offsets) == 1, offsets
     offset = offsets[0]
     original = raw[offset + 4:].decode('utf-8')
-    corrected = (ROOT / 'production/tox/timeline_track/_build/arr_v98.py').read_text(encoding='utf-8')
+    corrected = (ROOT / 'scripts/timeline/arranger.py').read_text(encoding='utf-8')
     updated = patch_functions(original, corrected).encode('utf-8')
     dat.write_bytes(raw[:offset] + struct.pack('>I', len(updated)) + updated)
     asset.unlink()

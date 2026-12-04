@@ -15,6 +15,7 @@ Thumbs.db
 .vscode/
 
 # Local scratch, generated output, and caches
+tests/
 tmp/
 sandbox/
 output/
@@ -36,6 +37,10 @@ Backup/
 
 # Local third-party TouchDesigner effects
 tox2/
+
+# Only factory TOXs belong in the public source repository.
+/production/tox/*
+!/production/tox/factory/
 
 # Local texture_to_particles (not part of this repo)
 production/tox/texture_to_particles/
