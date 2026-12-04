@@ -42,6 +42,17 @@ tox2/
 /production/tox/*
 !/production/tox/factory/
 
+# Public assets are limited to Sonomika branding and UI media.
+/production/assets/*
+!/production/assets/sonomika/
+!/production/assets/sonomika_logo.png
+/production/assets/sonomika/_tmp*
+/production/assets/sonomika/*backup*
+
+# Timeline runtime is embedded; standalone repair copies stay local.
+/production/timeline/
+/scripts/patch_timeline_effect_inputs.py
+
 # Local texture_to_particles (not part of this repo)
 production/tox/texture_to_particles/
 production/tox/texture_to_particles */
