@@ -517,21 +517,7 @@ def clear_cell(layer, col):
             pass
     slot = _slot(layer, col)
     if slot is not None:
-        try:
-            _route_slot_pass_only(slot)
-        except Exception:
-            pass
-        v = slot.op('video')
-        if v is not None:
-            v.par.file = ''
-            _set_video_active(v, False)
-        t = slot.op('tox')
-        if t is not None:
-            try:
-                t.par.externaltox = ''
-            except Exception:
-                pass
-            t.allowCooking = False
+        _reset_slot_media(layer, col, hard=True)
     _clear_video_prime_cache(layer, col)
     _reset_cell_preview(layer, col)
     try:
@@ -713,7 +699,7 @@ def load_cell(layer, col, clip_type, path, skip_evict=None, par_state=None, auto
         # re-exported filename) refreshes the Movie File In + thumbnail.
         _wire_video(slot, path, play=live, force_reload=True)
     else:
-        _wire_tox(slot, path, layer, col)
+        _wire_tox(slot, path, layer, col, force_reload=True)
         _warm_html_tox(slot, path, layer, col, force=True)
         _prime_html_tox_slot(slot, frames=90)
     # Frozen cells lock the video/tox output TOP — unlock, cook new media, re-lock.

@@ -157,6 +157,7 @@ AUDIO_ENGINE_NAME = 'audio_engine'
 
 # Settings -> Audio tab: device controls + live triggers for mapping.
 _AUDIO_TAB_VISIBLE = (
+    ('Audiosource', 'Audio Source'),
     ('Audiodeviceindex', 'Input Device'),
     ('Audiorefresh', 'Refresh Audio Input'),
     ('Audioactive', 'Audio Active'),
@@ -1128,6 +1129,7 @@ def _audio_engine():
 
 def _audio_settings_pars_for_set():
     return [
+        'Audiosource',
         'Audioactive',
         'Audiodeviceindex',
         'Audiogain',
@@ -1303,22 +1305,81 @@ def _audio_active():
         return DEFAULT_AUDIO_ACTIVE
 
 
+def _audio_source():
+    s = _settings()
+    try:
+        return str(s.par.Audiosource.eval())
+    except Exception:
+        return 'device'
+
+
+def _ensure_audio_source_router(eng):
+    """Route timeline playback or capture through the same analysis controls."""
+    r = _root()
+    silence = eng.op('source_silence') or eng.create('constantCHOP', 'source_silence')
+    silence.par.name0 = 'chan1'
+    silence.par.value0 = 0
+    silence.par.name1 = 'chan2'
+    silence.par.value1 = 0
+    timeline = eng.op('timeline_source') or eng.create('selectCHOP', 'timeline_source')
+    timeline.par.chop.expr = "op('{}') or op('source_silence')".format(r.path + '/timeline/audio')
+    timeline.par.channames = '*'
+    gate = eng.op('timeline_gate') or eng.create('mathCHOP', 'timeline_gate')
+    _wire_chop(timeline, gate)
+    gate.par.gain.expr = (
+        "float(op('{0}').par.Clipon) * float(op('{0}').par.Gain) * "
+        "float(op('{1}/logic').module.global_transport_playing())"
+        " if op('{0}') is not None else 0"
+    ).format(r.path + '/timeline', r.path)
+    router = eng.op('audio_source') or eng.create('switchCHOP', 'audio_source')
+    _wire_chop(eng.op('audiodevin1'), router, in_idx=0)
+    _wire_chop(gate, router, in_idx=1)
+    router.par.index.expr = "int({} == 'timeline')".format(_settings_expr('Audiosource'))
+    _wire_chop(router, eng.op('gain1'))
+    record = eng.op('out_record') or eng.create('nullCHOP', 'out_record')
+    resample = eng.op('record_resample') or eng.create('resampleCHOP', 'record_resample')
+    resample.par.method = 'preserve'
+    resample.par.rate = 44100
+    resample.par.timeslice = True
+    _wire_chop(router, resample)
+    _wire_chop(resample, record)
+    for name in ('record_limit', 'record_rename_l', 'record_rename_r'):
+        _wire_chop(router, eng.op(name))
+    # Some saved projects have a separate mono path for peak analysis.
+    _wire_chop(router, eng.op('analysis_mono'))
+    s = _settings()
+    if s is not None:
+        for name in ('Audiodeviceindex', 'Audiorefresh'):
+            try:
+                s.par[name].enableExpr = "me.par.Audiosource == 'device'"
+            except Exception:
+                pass
+    return router
+
+
+def on_audio_source_changed():
+    eng = _audio_engine()
+    if eng is not None:
+        _ensure_audio_source_router(eng)
+    _sync_audio_active()
+
+
 def _sync_audio_active():
     eng = _audio_engine()
     if eng is None:
         return
     active = _audio_active()
     try:
-        eng.allowCooking = active
+        eng.allowCooking = active or _audio_recording_active()
     except Exception:
         pass
     dev = eng.op('audiodevin1')
     if dev is not None:
         try:
-            dev.par.active = active
+            dev.par.active = active and _audio_source() == 'device'
         except Exception:
             pass
-    if active:
+    if active and _audio_source() == 'device':
         try:
             _apply_audio_device()
         except Exception:
@@ -1757,6 +1818,9 @@ def _ensure_audio_settings():
     _migrate_audio_band_storage_from_pars(s)
 
     _toggle('Audioactive', 'Audio Active', DEFAULT_AUDIO_ACTIVE)
+    _menu('Audiosource', 'Audio Source', ['device', 'timeline'], ['Input Device', 'Timeline'], 'device')
+    s.par.Audiosource.menuNames = ['device', 'timeline']
+    s.par.Audiosource.menuLabels = ['Input Device', 'Timeline']
     _flt('Audiogain', 'Gain', DEFAULT_AUDIO_GAIN, 0.0, AUDIO_GAIN_MAX)
     _menu('Audiodeviceindex', 'Input Device', ('0',), ('Default',), '0')
     try:
@@ -1928,7 +1992,7 @@ def _apply_audio_device():
             # Packaged projects can restore the menu value while the native
             # capture endpoint remains unopened. Restart the CHOP whenever the
             # requested token is not already live.
-            active = _audio_active()
+            active = _audio_active() and _audio_source() == 'device'
             dev.par.active = False
             dev.par.device = token
             dev.par.active = bool(active)
@@ -2159,7 +2223,7 @@ def _ensure_audio_engine():
         gain.par.postoff = 0
     except Exception:
         pass
-    _wire_chop(devin, gain)
+    _ensure_audio_source_router(eng)
 
     spect = eng.op('audiospect1')
     if spect is None:
@@ -2444,7 +2508,7 @@ def _ensure_audio_engine():
 
 def _audio_sample_rate():
     eng = _audio_engine()
-    dev = eng.op('audiodevin1') if eng is not None else None
+    dev = (eng.op('audio_source') or eng.op('audiodevin1')) if eng is not None else None
     if dev is not None:
         try:
             return max(8000.0, float(dev.rate))
@@ -5857,6 +5921,7 @@ def _set_audio_par_default(s, par_name, value):
 
 def _audio_new_set_defaults():
     return (
+        ('Audiosource', 'device'),
         ('Audioactive', DEFAULT_AUDIO_ACTIVE),
         ('Audiodeviceindex', '0'),
         ('Audiogain', DEFAULT_AUDIO_GAIN),
@@ -5992,7 +6057,7 @@ def _restart_audio_device_input():
     dev = eng.op('audiodevin1')
     if dev is None:
         return
-    want_active = _audio_active()
+    want_active = _audio_active() and _audio_source() == 'device'
     try:
         dev.par.active = False
         dev.cook(force=True)

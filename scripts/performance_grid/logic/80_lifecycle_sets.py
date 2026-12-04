@@ -760,8 +760,8 @@ def _ensure_rec_normalization_settings():
         loudness.val = 'safe'
     try:
         loudness.label = 'Normalization Loudness'
-        loudness.menuNames = ['safe', 'loud']
-        loudness.menuLabels = ['Safe (-14 LUFS)', 'Loud (-10 LUFS)']
+        loudness.menuNames = ['native', 'safe', 'loud']
+        loudness.menuLabels = ['Native (no normalising)', 'Safe (-14 LUFS)', 'Loud (-10 LUFS)']
         loudness.order = 6
     except Exception:
         pass
@@ -1714,6 +1714,59 @@ def _clear_grid_state():
                 _reset_cell_preview(layer, col)
 
 
+def _reset_timeline_for_new_set():
+    """Discard the previous set's timeline media, owners and cached arrangement."""
+    r = _root()
+    timeline = r.op('timeline') if r is not None else None
+    if timeline is None:
+        return
+    # Stop/gate playback before removing files so callbacks cannot replay them.
+    values = {
+        'Playing': False, 'Clipon': False,
+        'Engaged': False, 'Trackmode': False, 'Clipfile': '',
+        'Audiofile': '', 'Probefile': '', 'Time': 0, 'Length': 0,
+        'Filelength': 0, 'Offset': 0, 'Gain': 1,
+        'Zoomed': False, 'Viewstart': 0, 'Viewend': 0,
+    }
+    for name, value in values.items():
+        par = getattr(timeline.par, name, None)
+        if par is not None:
+            par.val = value
+    for name in ('arrange', 'arrange_legacy', 'tl_lengths'):
+        table = timeline.op(name)
+        if table is not None:
+            for row in range(table.numRows - 1, 0, -1):
+                table.deleteRow(row)
+    runtime_keys = {
+        't0', 'src_col', 'live', 'live_len', 'src_cell', 'cellcfg',
+        'drag', 'tl_owner', 'sel_trk', 'src_sel', 'sel_path',
+        'sel_recheck', 'wave_pending',
+    }
+    for key in list(timeline.storage):
+        if key in runtime_keys or key.startswith(('arr_', 't48_', 'recjob_')):
+            timeline.unstore(key)
+    timeline.store('tl_owner', 'none')
+    timeline.store('live', False)
+    # Invalidate module globals as well as COMP storage; neither belongs to
+    # the next set, even when the timeline component itself is reused.
+    for node_name, cache_names in (
+        ('tl', ('WAVE',)),
+        ('arr', ('PEAKS', 'HANDOFF', 'BG', 'HI', 'PENDING', 'HIJOB')),
+    ):
+        node = timeline.op(node_name)
+        if node is not None:
+            for name in cache_names:
+                cache = getattr(node.module, name, None)
+                if cache is not None:
+                    cache.clear()
+            if node_name == 'tl' and hasattr(node.module, 'WAVE'):
+                node.module.WAVE.update({'key': None, 'pk': None, 'rm': None})
+    audio = timeline.op('audio')
+    if audio is not None:
+        audio.cook(force=True)
+    _refresh_timeline_selection_ui()
+
+
 def _reset_new_set_runtime_routing():
     """Clear transient crossfade/program routing so a blank set starts from black."""
     r = _root()
@@ -1823,6 +1876,7 @@ def new_performance_set(set_name=None):
         for i in range(tbl_comp.numRows - 1, 0, -1):
             tbl_comp.deleteRow(i)
     _reset_new_set_runtime_routing()
+    _reset_timeline_for_new_set()
     _CLIPBOARD['type'] = ''
     _CLIPBOARD['path'] = ''
     _CLIPBOARD['source_layer'] = None

@@ -2595,6 +2595,7 @@ def play_column(col=None):
         pass
     print('Play (TouchDesigner timeline)')
     try:
+        _refresh_ui()
         _sync_transport_button_states()
     except Exception:
         pass
@@ -2618,6 +2619,7 @@ def pause_column(col=None):
         pass
     print('Pause (TouchDesigner timeline)')
     try:
+        _refresh_ui()
         _sync_transport_button_states()
     except Exception:
         pass

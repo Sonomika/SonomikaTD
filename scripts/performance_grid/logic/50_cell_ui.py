@@ -580,6 +580,15 @@ def _refresh_cell_preview(layer, col, force_video_prime=False, force=False):
     if preview is None or not path:
         _reset_cell_preview(layer, col)
         return
+    # A paused TOX has its COMP cooking disabled and its output held. Give the
+    # grid its own held texture instead of force-cooking that disabled network
+    # on every UI refresh (which can invalidate the displayed thumbnail).
+    hold_tox = clip_type == 'tox' and not global_transport_playing()
+    hold_key = (str(path), int(_active_scene()), _thumbnail_quality())
+    if (hold_tox and preview.lock and not force and not force_video_prime
+            and preview.fetch('paused_tox_thumbnail', None, search=False) == hold_key):
+        return
+    preview.lock = False
     if clip_type == 'tox' and not _is_composition_cell(layer, col):
         _show_cell_black_preview(cell, preview)
         return
@@ -593,10 +602,11 @@ def _refresh_cell_preview(layer, col, force_video_prime=False, force=False):
     if src is None:
         _show_cell_black_preview(cell, preview)
         return
-    try:
-        src.cook(force=True)
-    except Exception:
-        pass
+    if not hold_tox:
+        try:
+            src.cook(force=True)
+        except Exception:
+            pass
     try:
         preview.par.top = src
         try:
@@ -610,6 +620,10 @@ def _refresh_cell_preview(layer, col, force_video_prime=False, force=False):
                 thumb.cook(force=True)
             except Exception:
                 pass
+        if hold_tox:
+            preview.cook(force=True)
+            preview.lock = True
+            preview.store('paused_tox_thumbnail', hold_key, search=False)
     except Exception as exc:
         print('Cell preview failed L{} C{}: {}'.format(layer, col, exc))
 

@@ -633,6 +633,8 @@ def _lock_stacked_cell_fx_feed(sel, scale=100):
 def _apply_tox_render_scale(t, layer=None, col=None):
     if t is None:
         return
+    if _protect_instanced_source_tox_resolution(t):
+        return
     if _protect_video_source_tox_resolution(t):
         return
     scale = _slot_render_scale(t.parent(), layer, col)
@@ -1667,6 +1669,26 @@ def _ensure_generic_tox_input_adapter(t):
     return sel
 
 
+def _protect_instanced_source_tox_resolution(t):
+    """Keep particle data textures native; the slot fits the rendered output."""
+    if t is None or t.op('out1') is None:
+        return False
+    try:
+        children = list(t.children)
+        has_render = any(n.isTOP and n.type == 'render' for n in children)
+        has_instances = any(
+            n.isCOMP and n.type == 'geo' and bool(n.par.instancing.eval())
+            for n in children)
+        if not (has_render and has_instances):
+            return False
+        for child in children:
+            if child.isTOP:
+                child.store('sonomika_keep_custom_res', True, search=False)
+        return True
+    except Exception:
+        return False
+
+
 def _protect_generic_tox_resolution(t):
     """Preserve shared TOX internals; Sonomika fits the final out1 externally."""
     if not _is_generic_top_fx_tox(t):
@@ -2135,6 +2157,7 @@ def _heal_effect_tox(t, reload_external=False):
     """Re-wire effect chains after externaltox load (no reload pulse unless requested)."""
     if t is None:
         return
+    _protect_instanced_source_tox_resolution(t)
     _protect_generic_tox_resolution(t)
     _protect_video_source_tox_resolution(t)
     _ensure_generic_tox_input_adapter(t)
@@ -2221,6 +2244,8 @@ def _wire_tox_chain_feed(slot, layer):
 
 
 def _tox_load_path(path):
+    if _is_builtin_timeline_template(path):
+        return _norm_asset_path(path)
     return _store_asset_path(path)
 
 
@@ -2487,6 +2512,24 @@ def _wire_tox(slot, path, layer=None, col=None, force_reload=False):
     path_norm = _norm_asset_path(path)
     load_path = _tox_load_path(path)
     already = _slot_tox_path(slot) == path_norm and bool(path_norm)
+    if already and not force_reload and not global_transport_playing():
+        # Composition/UI refreshes also visit loaded slots while paused.
+        # Re-enabling/healing the COMP here wakes its simulation for one frame
+        # before the transport pauses it again, invalidating held previews.
+        _pause_slot(slot, on=False, clip_type='tox')
+        return
+    if force_reload or not already:
+        # Logo overlays freeze tox_pick directly; normal effects freeze
+        # tox_fit. A replacement must release BOTH routes, not just the one
+        # selected by the new effect, or an old logo can cover the new output.
+        slot.unstore('sonomika_transport_tox_locked')
+        for name in ('tox_pick', 'tox_fit', 'freeze_hold', 'pick', 'out1'):
+            node = slot.op(name)
+            if node is not None:
+                node.lock = False
+                node.allowCooking = True
+        if layer is not None and col is not None:
+            _reset_cell_preview(int(layer), int(col))
     t.allowCooking = True
     if force_reload or not already:
         t.par.externaltox = load_path
@@ -2734,7 +2777,7 @@ def _set_slot_tox_transport_frozen(slot, frozen=True):
     source = _slot_freeze_source(slot, 'tox')
     if frozen:
         try:
-            if slot.fetch(key, False, search=False):
+            if slot.fetch(key, False, search=False) and source is not None and source.lock:
                 return
         except Exception:
             pass
@@ -3116,6 +3159,8 @@ def _reset_slot_media(layer, col, hard=False):
     slot = _slot(layer, col)
     if slot is None:
         return
+    # The held frame belongs to the old clip, not a replacement loaded here.
+    slot.unstore('sonomika_transport_tox_locked')
     try:
         _route_slot_pass_only(slot)
     except Exception:
@@ -3130,7 +3175,7 @@ def _reset_slot_media(layer, col, hard=False):
         _set_video_active(v, False)
     # Freeze locks the fitted output TOP. A new/cleared set must unlock every
     # cached frame or full-resolution images remain serialized in the .toe.
-    for name in ('video_fit', 'video_canvas_fit', 'tox_fit', 'pick', 'out1'):
+    for name in ('video_fit', 'video_canvas_fit', 'tox_pick', 'tox_fit', 'freeze_hold', 'pick', 'out1'):
         node = slot.op(name)
         if node is not None:
             try:

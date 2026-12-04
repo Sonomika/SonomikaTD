@@ -594,6 +594,7 @@ def reset_fade_defaults_for_new_set(settings=None):
 
 def _audio_page_par_order():
     names = [
+        'Audiosource',
         'Audiodeviceindex',
         'Audiorefresh',
         'Audioactive',
@@ -760,8 +761,9 @@ def _ensure_about_page(settings):
         recording_loudness.val = 'safe'
     try:
         recording_loudness.label = 'Normalization Loudness'
-        recording_loudness.menuNames = ['safe', 'loud']
+        recording_loudness.menuNames = ['native', 'safe', 'loud']
         recording_loudness.menuLabels = [
+            'Native (no normalising)',
             'Safe (-14 LUFS)',
             'Loud (-10 LUFS)',
         ]
@@ -965,7 +967,7 @@ def _wire_settings_parexec(settings):
             'Mididevice Miditemplate Miditakeovermode Midirefreshtemplates '
             'Pulseactive Pulsecustombpm Pulsebpm '
             + _pulse_parexec_slot_pars() + ' '
-            'Audioactive Audiogain Audiodeviceindex Audiorefresh '
+            'Audiosource Audioactive Audiogain Audiodeviceindex Audiorefresh '
             'Audiothresholdlow Audiothresholdhigh Audiothresholdpeak '
             'Newset Savefile Saveset Openfile Openset Takescreenshot '
             'Screenshotfolder Recordingfolder Recordingquality Recordaudio '

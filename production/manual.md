@@ -15,6 +15,7 @@ If you do open the network: **perform** is the UI, **project1** holds the grid e
 - **Columns** are performance positions. Selecting a column changes what is active across the grid.
 - **Selected Cell** shows controls for the currently selected video or TOX, plus **Cell** and **Global** tabs for stacking extra effects.
 - **Scene bar** — numbered scene buttons above the grid; each scene has its own grid layout and global FX stack.
+- **Timeline icon** — the three offset grey lines in the top bar open or close [Timeline mode](#timeline-mode).
 - **Settings** contains canvas, sets, OSC, grid OSC, pulse, audio, MIDI, fade, performance, and about controls.
 - **Performance bar** shows GPU memory, frame time, and FPS.
 
@@ -207,11 +208,13 @@ When a slot fires, Sonomika also sends OSC to `/sonomika/pulse1` … `/sonomika/
 
 ### Audio
 
-Use **Settings -> Audio** for live input analysis. When the Audio tab is open, an **Audio Spectrum** strip sits above the settings controls (always visible on this tab). Spectrum animation cooks while **Audio Active** is on; analysis CHOPs stay live at full rate when Active.
+Use **Settings -> Audio** for input-device or timeline audio analysis. When the Audio tab is open, an **Audio Spectrum** strip sits above the settings controls (always visible on this tab). Spectrum animation cooks while **Audio Active** is on; analysis CHOPs stay live at full rate when Active.
 
 **Device / analysis**
 
-- **Input Device** — audio capture device (matches TouchDesigner audio device list).
+- **Audio Source** — choose **Input Device** for live capture or **Timeline** for the audio clip playing on the selected timeline. Timeline analysis follows playback, clip volume and pauses, and is silent outside audio clips. Both sources use the same Gain, Low, High, Peak and trigger controls.
+  Recording with **Record Audio** enabled follows this source too. Timeline music is captured at its playback volume, independently of analysis Gain, with sample-rate conversion for the recording codec.
+- **Input Device** — audio capture device (matches TouchDesigner audio device list); enabled when Audio Source is Input Device.
 - **Refresh Audio Input** — restart capture and rescan devices if input stops streaming (no app restart needed).
 - **Audio Active** — turn analysis on or off. When off, the spectrum strip stays visible but greyed out.
 - **Gain** — input boost.
@@ -274,6 +277,86 @@ Good starting values:
 - Thumbnail FPS: `5`
 - Thumbnail Quality: `75%`
 - FX render scale: `75%`
+
+## Timeline Mode
+
+Timeline mode lets you arrange videos, images, TOX generators, effects, audio and parameter changes over time inside one grid cell. Each **Timeline TOX** holds its own arrangement. The timeline strip follows the selected cell; selecting another Timeline TOX opens that cell's arrangement.
+
+### Create A Timeline
+
+1. Click the **Timeline icon** in the top bar: three offset grey lines.
+2. Select an empty grid cell. The strip shows **Add Timeline Tox**.
+3. Click **Add Timeline Tox** to put a blank timeline in that cell.
+4. Set its duration using the time field beside **Fit to clips**. Click to type seconds or a time such as `01:30.00`, drag the field to adjust, or use the adjacent **− / +** buttons to change it by one second.
+5. Drag your source onto timeline row **L1**, then add effects on rows above it.
+
+A blank Timeline TOX has transparent output until it contains visual clips. **New Set** clears the previous set's timeline media and arrangement. An empty cell shows the add prompt immediately, including while paused.
+
+The blank Timeline TOX template is embedded in the main Sonomika project, so it does not need to be included as a separate file when distributing Sonomika. Videos, audio and external effects used by your clips still need to be available.
+
+### Add Sources, Effects And Audio
+
+Drop a video, image or `.tox` onto a visual row at the time you want it to start. You can also drag a loaded grid cell into a visual row; the timeline creates a clip instance with that cell's current custom parameter settings.
+
+- **L1** is the bottom visual row. Start with a video, image or generator here.
+- **L2 and higher** composite above the rows below. Input-based effects receive the combined picture from the lower rows. For example, put a generator on L1 and Strobe Slices on L2, with their time ranges overlapping.
+- **A1** is the audio lane. Drop an audio file onto its waveform area, then move or trim it like a visual clip.
+
+Timeline rows belong to the Timeline TOX; they are separate from the main grid's layers. A timeline starts with three visual rows and supports up to five. Right-click a visual row or clip for **Add row** or **Delete row**. At least three visual rows remain.
+
+A TOX that needs input will have no picture when the lower rows are empty at that time. A generator can produce a picture without input. Outside all visual clips, the timeline output is transparent.
+
+### Select, Move And Trim Clips
+
+Click a clip to show its controls in the **Selected Cell** parameter panel. The Timeline TOX remains selected in the grid while you edit the clip inside it. Selecting an audio clip shows its **Volume** control.
+
+- Drag a clip's body left or right to move it in time. Visual clips can also be dragged between visual rows.
+- Drag the left or right edge to trim or extend the clip. Placement snaps to nearby boundaries and prevents overlapping clips on the same row.
+- Extending the last clip beyond the current timeline end can grow the timeline. **Fit to clips** sets the duration to the end of the last clip.
+- Right-click a clip for **Duplicate**, **Copy**, **Paste** or **Delete**. Right-click empty row space to paste at that position.
+- Use **Fade In** / **Fade Out** in the clip menu for Off, `0.5 s`, `1 s` or `2 s` fades. Visual fades change opacity; audio fades change volume.
+
+Moving a clip moves its keyframes with it. Trimming an edge keeps keyframes at their original positions in the source: keys outside the trimmed range remain stored and reappear when the clip is extended. Clip moves and edge resizes support **Ctrl+Z / Ctrl+Y** undo and redo.
+
+Some TOX files expose their own song. Adding one to a timeline can also add its song on A1 as a linked audio clip. **Unlink song** separates the pair; **Add its song** adds the associated audio when available. Linked clips move and trim together.
+
+### Playback, Play Area And Navigation
+
+Use the main **Play**, **Pause** and **Back to Start** controls. Click or drag on the timeline ruler, or click empty row space, to move the playhead. Paused grid thumbnails hold a still image and resume updating on Play.
+
+The timeline has both a total duration and a **play area** within that duration. Drag the play-area handles in the upper half of the ruler to change its start or end, or drag the bar between them to move the range. The ruler's right-click menu provides **Play area: whole timeline**, **start at playhead** and **end at playhead**.
+
+- **At end** cycles between **Loop**, **Stop** and **Next column**.
+- **On Cell Click** switches between **Restart** and **Continue** for that Timeline TOX. Restart returns it to the start when clicked; Continue lets it carry on.
+- The right-hand **− / +** buttons zoom out or in. These are separate from the duration buttons on the left. Mouse-wheel zoom is also available over the timeline.
+- When zoomed in, use the overview bar at the bottom to move the visible range. The view follows the playhead during playback.
+
+Closing the timeline strip hides the editor. It does not stop a Timeline TOX that is still launched in the grid; use **Pause** to pause playback.
+
+### Parameter Keyframes
+
+Use keyframes to animate numeric TOX controls or an audio clip's Volume.
+
+1. Click the clip you want to animate and move the playhead inside its range.
+2. Click **+** in the **Keyframes** group. For a visual clip, this enables **Rec** and arms the current position as a starting point.
+3. Move the playhead to another time and change a parameter in the Selected Cell panel. Only parameters you change are added to the animation; already animated parameters also receive keys at the armed position.
+4. Repeat at other times, then turn **Rec: Off** to stop recording parameter changes.
+
+For an audio clip, the Keyframes **+** button adds a Volume key at the current position. At a position that already contains keys, the button becomes **−** and removes the keys there. The **< / >** buttons jump to the previous or next keyframe. With Rec off, ordinary parameter changes do not create new keys.
+
+**Show lanes / Hide lanes** expands or collapses the animated parameter lanes beneath the focused clip. In those lanes:
+
+- Click a key to select it; use **Shift-click** or **Ctrl-click** to add or remove keys from the selection. Drag empty space to box-select keys.
+- Drag selected keys horizontally to move them in time. **Alt-drag** a key horizontally to change its value.
+- Right-click for **Copy**, **Paste**, **Duplicate**, **Delete**, **Reverse**, **Select all**, **Go to keyframe** or **Add keyframe here**, where available.
+- Choose **Linear**, **Ease in**, **Ease out**, **Ease in and out** or **Hold** from the keyframe menu to change interpolation. Hold keeps a value until the next key.
+- Use the menu's **Undo / Redo**, or **Ctrl+Z / Ctrl+Y**, to undo or redo edits. A clip's menu also offers **Clear keyframes**.
+
+### Audio Analysis And Saving
+
+To drive effects from timeline music, choose **Settings -> Audio -> Audio Source -> Timeline** and enable **Audio Active**. Analysis follows playing timeline audio, its Volume and pauses. See [Audio](#audio) for band thresholds and parameter binding. Recording with **Record Audio** enabled also follows the selected audio source.
+
+Save the performance set through **Settings -> Sets** to keep each Timeline TOX's clips, parameters, keyframes, length and play-area settings. Clips reference their source files, so keep those files available when reopening the set or use the package workflow when moving a show.
 
 ## Tips For Better Performance
 

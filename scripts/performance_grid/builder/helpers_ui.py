@@ -804,8 +804,9 @@ def _ensure_reload_scripts_maintenance(settings):
             recording_loudness.val = 'safe'
     try:
         recording_loudness.label = 'Normalization Loudness'
-        recording_loudness.menuNames = ['safe', 'loud']
+        recording_loudness.menuNames = ['native', 'safe', 'loud']
         recording_loudness.menuLabels = [
+            'Native (no normalising)',
             'Safe (-14 LUFS)',
             'Loud (-10 LUFS)',
         ]

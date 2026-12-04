@@ -208,6 +208,57 @@ def _normalize_recording_audio(path, target_lufs=-14):
         return False
 
 
+def _audio_recording_active():
+    r = _root()
+    for recorder in (r.op('screen_recorder') if r is not None else None,
+                     op('/moviefileout1')):
+        try:
+            if recorder is not None and recorder.par.record.eval() and recorder.par.audiochop.eval():
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _recording_audio_source():
+    """Capture the selected raw source, without analysis gain or device-only checks."""
+    eng = _audio_engine()
+    if eng is None:
+        eng = _ensure_audio_engine()
+    if eng is None:
+        return None
+    _ensure_audio_source_router(eng)
+    if _audio_source() == 'timeline':
+        timeline = _root().op('timeline')
+        source = timeline.op('audio') if timeline is not None else None
+        if source is None or not str(source.par.file.eval()).strip() or source.errors():
+            return None
+    else:
+        source = eng.op('audiodevin1')
+        if source is None or not _audio_active() or not source.par.active.eval() or source.errors():
+            return None
+    eng.allowCooking = True
+    audio = eng.op('out_record')
+    audio.cook(force=True)
+    if audio.numChans > 0 and audio.numSamples > 0 and audio.rate >= 8000:
+        return audio
+    return None
+
+
+def _ensure_screen_recording_cook():
+    r = _root()
+    execute = r.op('screen_recording_exec') or r.create('executeDAT', 'screen_recording_exec')
+    execute.text = """def onFrameEnd(frame):
+    recorder = parent().op('screen_recorder')
+    if recorder is not None and recorder.par.record.eval():
+        recorder.cook(force=True)
+    return
+"""
+    execute.par.framestart = False
+    execute.par.frameend = True
+    execute.par.active = True
+
+
 def toggle_screen_recording():
     """Start or stop recording the final program, with optional app audio."""
     r = _root()
@@ -243,6 +294,7 @@ def toggle_screen_recording():
                 normalize_audio = (
                     bool(settings.par.Recordaudio.eval())
                     and bool(settings.par.Normalizerecordingaudio.eval())
+                    and str(settings.par.Recordingloudness.eval()) != 'native'
                 )
                 target_lufs = (
                     -10
@@ -252,6 +304,8 @@ def toggle_screen_recording():
             except Exception:
                 pass
             recorder.par.record = False
+            recorder.cook(force=True)
+            _sync_audio_active()
             settings.par.Recordingstatus = 'Stopped'
             print('Screen recording stopped')
             if normalize_audio and recording_path:
@@ -340,23 +394,11 @@ def toggle_screen_recording():
         except Exception:
             pass
         record_audio = bool(settings.par.Recordaudio.eval())
-        audio = r.op('audio_engine/out_record') if record_audio else None
-        device = r.op('audio_engine/audiodevin1') if record_audio else None
-        try:
-            audio_active = bool(settings.par.Audioactive.eval())
-            device_active = bool(device.par.active.eval())
-            device_ok = not bool(device.errors())
-            stream_ok = (
-                int(audio.numChans) > 0
-                and int(audio.numSamples) > 0
-                and float(audio.rate) >= 8000.0
-            )
-            if not (audio_active and device_active and device_ok and stream_ok):
-                audio = None
-        except Exception:
-            audio = None
+        audio = _recording_audio_source() if record_audio else None
         recorder.par.audiochop = audio if audio is not None else ''
+        _ensure_screen_recording_cook()
         recorder.par.record = True
+        recorder.cook(force=True)
         settings.par.Recordingstatus = (
             'Recording with audio' if audio is not None else 'Recording video only')
         print('Screen recording started -> {}'.format(path))

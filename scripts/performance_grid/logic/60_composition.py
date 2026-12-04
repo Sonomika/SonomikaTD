@@ -1683,6 +1683,20 @@ def _set_layer_col(layer, col):
     _LAST_LIVE_SLOT_COLS[layer] = set(play_cols)
 
 
+def _refresh_timeline_selection_ui():
+    """Refresh the timeline's empty-cell prompt even when frames are paused."""
+    r = _root()
+    timeline = r.op('timeline') if r is not None else None
+    if timeline is None:
+        return
+    follow = timeline.op('tl')
+    arranger = timeline.op('arr')
+    if follow is not None:
+        follow.module.follow_source()
+    if arranger is not None:
+        arranger.module.tick()
+
+
 def trigger_cell(layer, col):
     """Select one layer row to use this column cell (rest of composition unchanged)."""
     r = _root()
@@ -1705,6 +1719,11 @@ def trigger_cell(layer, col):
         cell_change_log('trigger_cell.selection_set')
     except Exception as exc:
         cell_change_log('trigger_cell.selection_set.error', exc=exc)
+
+    try:
+        _refresh_timeline_selection_ui()
+    except Exception as exc:
+        cell_change_log('trigger_cell.timeline_ui.error', exc=exc)
 
     try:
         param_focus_mode = _cell_param_focus_mode()

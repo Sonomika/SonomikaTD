@@ -747,6 +747,36 @@ def _set(layer, col, clip_type, path, scene=None):
             tbl[idx, j] = v
 
 
+def _is_builtin_timeline_template(path):
+    path = str(path or '').strip().strip('"').replace('\\', '/').lower()
+    name = 'tox/timeline_track/timeline_track.tox'
+    return path == name or path.endswith('/' + name)
+
+
+def _builtin_timeline_template_path():
+    """Materialize the tiny blank TOX embedded in this saved logic DAT.
+
+    No installed template file is needed. The content-addressed temporary copy
+    is only a TD loading cache; sets retain the portable built-in asset name.
+    """
+    import base64
+    import hashlib
+    import tempfile
+    payload = base64.b64decode(
+        'AAAAATEwAAAB4AAAA66MzFvs2XwnjupSPGsqAhacTkLOtfwjhc45DbVMim7DSPSkAC6GACSB7mtnxG7GfYxsuuPZfVhQLDUCRe4FsxcFeR7bg1HpZ2Z2k7OtyOgYbMi9SOr3O0BA9gWnL35sxZa+NoIjY/aSpbPSBDe0AXpeqcK6VX0nPmuLwSQ9BcaRYDZOt27y9SrP1p63TqPxVy2W9FMt8gkkQxvp8EN8WiSLJoVecXAkqYh01uxLxPrnlG9OF3sZW8vTehdl2amaZOmtTgohztvONX8sz08bJ11NeGJrY9hpSq5da9nAKFSxlbiAI59W2zwzPgy95hgDHaL7/EdQFChOfblz2E+BwvL/lPfDfJgbIeaKBw88kVy0yfRNzo1krudXgo0NBShCzn8iTDeygVsEx6Wlf4aLgOnD7lIcPRuKw6LAyZrJMPfQwR9UtvcEzcd9lw5rhBM30B+1knnpjwSIXywmb3+T1E8DB/NlVi384soBWI9iX2Exs/phL+AXR453cPQVSonVoXabaJpzIBCJhJtHSQm+ouTvnf4BveNSiv7hLE1Gn0YCF9he5iap622IRSetb5XtdRT/+lgWOKZLwlm9731Cb78aD6r+ZrI2/K9T7FCpjPwn2m/eJQwnuBuCoB3pc57jV2M=')
+    digest = hashlib.sha256(payload).hexdigest()[:20]
+    folder = os.path.join(tempfile.gettempdir(), 'sonomika_builtin', digest,
+                          'tox', 'timeline_track')
+    path = os.path.join(folder, 'timeline_track.tox')
+    if not os.path.isfile(path) or os.path.getsize(path) != len(payload):
+        os.makedirs(folder, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=folder, suffix='.tox', delete=False) as stream:
+            stream.write(payload)
+            staging = stream.name
+        os.replace(staging, path)
+    return os.path.normcase(os.path.realpath(path)).replace('\\', '/')
+
+
 def _norm_asset_path(path):
     if not path:
         return ''
@@ -760,6 +790,8 @@ def _norm_asset_path(path):
                 path = full
         except Exception:
             pass
+    if _is_builtin_timeline_template(path) and not os.path.isfile(path):
+        return _builtin_timeline_template_path()
     try:
         p = os.path.normpath(path).replace('\\', '/')
         if os.path.isfile(p):
@@ -771,6 +803,8 @@ def _norm_asset_path(path):
 
 def _rel_or_abs_path(path):
     """Store asset paths relative to project.folder when possible."""
+    if _is_builtin_timeline_template(path):
+        return 'tox/timeline_track/timeline_track.tox'
     path = _norm_asset_path(path)
     if not path:
         return ''

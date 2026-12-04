@@ -448,6 +448,9 @@ def onValueChange(par, prev):
             logic._reset_pulse_sync()
             if hasattr(logic, 'update_pulse_engine'):
                 logic.update_pulse_engine()
+    elif par.name == 'Audiosource':
+        if hasattr(logic, 'on_audio_source_changed'):
+            logic.on_audio_source_changed()
     elif par.name == 'Audioactive':
         if hasattr(logic, 'on_audio_active_changed'):
             logic.on_audio_active_changed()
